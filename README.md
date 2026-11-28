@@ -1,34 +1,36 @@
-# mj-ui
+# m-ui
 
-`mj-ui` 是一个使用 **sing-box** 内核的轻量级入站管理面板。它不再捆绑或调用 Xray。
+m-ui 是基于 sing-box 的轻量级入站管理面板，项目地址：[mujiu9178/m-ui](https://github.com/mujiu9178/m-ui)。
 
-## 特性
+## 一键安装
 
-- 生成并运行标准 sing-box JSON 配置；面板设置中的模板会作为最终配置的基础。
-- 入站可选择 sing-box 协议：direct、mixed、socks、http、shadowsocks、vmess、vless、trojan、hysteria、hysteria2、shadowtls、tuic、anytls。
-- 每种入站提供协议级 JSON 编辑器，以跟随 sing-box 的新字段；面板保留 `type`、`tag`、`listen`、`listen_port` 的控制权。
-- Trojan、Hysteria、Hysteria2、TUIC、AnyTLS 在没有显式 `tls` 配置时，自动使用 `/etc/mj-ui/tls.crt` 和 `/etc/mj-ui/tls.key`。
-- 安装器会创建含当前服务器 IP 的 CN 与 IP SAN 的自签名证书，并让面板默认以 HTTPS 启动。
+在支持 systemd 的 Linux 服务器上，以 root 用户在 SSH 终端运行：
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/mujiu9178/m-ui/main/install.sh)
+```
+
+安装向导会询问面板用户名和端口。分别直接回车使用默认用户名 `admin` 和默认端口 `54321`；密码由安装器随机生成并在安装完成时显示。请保存密码并放行选择的端口。
+
+面板证书和数据库位于 `/etc/m-ui`，程序位于 `/usr/local/m-ui`，运行 `m-ui status` 查看服务状态。自签名证书不会被浏览器或客户端自动信任。
+
+同名 m-ui 升级会保留已有面板数据库和设置。为保护旧数据，检测到旧版 `mj-ui` 安装时脚本会停止，不会自动覆盖或迁移旧服务。旧版数据请先备份，再单独处理迁移。
+
+非交互运行必须显式设置 `M_UI_USERNAME` 和 `M_UI_PORT`；也可设置 `M_UI_PASSWORD` 和 `M_UI_REPOSITORY`。发布包从本项目 Release 下载，sing-box 内核从官方 Release 下载。
 
 ## 构建
 
-需要 Go 1.16 或更高版本：
-
 ```bash
-go build -o mj-ui .
+CGO_ENABLED=0 go build -o m-ui .
 go test ./...
 ```
 
-发布 Linux 包时，归档根目录应为 `mj-ui/`，其中包含 `mj-ui`、`mj-ui.service`、`mj-ui.sh` 和 `bin/`。安装脚本期望 GitHub release 文件名为 `mj-ui-linux-amd64.tar.gz` 或 `mj-ui-linux-arm64.tar.gz`。
+Linux 发布包分别命名为 `m-ui-linux-amd64.tar.gz`、`m-ui-linux-arm64.tar.gz`，包内目录为 `m-ui/`，包含程序、`m-ui.service` 和 `m-ui.sh`。
 
-## 安装
+## 当前限制
 
-上传源码和 release 后，将下面地址与仓库名替换为你自己的：
+- 每用户流量统计、限额和到期限制尚未完成，请勿依赖其限制用户。
+- 部分高级传输配置无法通过 NekoBox 分享链接完整表达；面板会给出提示。
+- sing-box 自签证书需要在客户端手动信任或明确选择跳过验证。
 
-```bash
-MJ_UI_REPOSITORY=你的用户名/你的仓库名 bash <(curl -fsSL https://raw.githubusercontent.com/你的用户名/你的仓库名/main/install.sh)
-```
-
-必须设置 `MJ_UI_REPOSITORY`；还可设置 `MJ_UI_USERNAME`、`MJ_UI_PASSWORD`、`MJ_UI_PORT`。
-
-浏览器会提示自签名证书不受信任；这是预期现象。生产环境建议在面板设置中替换为受信任证书。
+本项目基于 [FranzKafkaYu/x-ui](https://github.com/FranzKafkaYu/x-ui)，遵循仓库中的 GPL-3.0 许可证。

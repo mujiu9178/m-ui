@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/tls"
 	"flag"
 	"fmt"
 	"github.com/op/go-logging"
@@ -90,11 +91,10 @@ func resetSetting() {
 	}
 }
 
-func updateSetting(port int, username string, password string, certFile string, keyFile string) {
+func updateSetting(port int, username string, password string, certFile string, keyFile string) error {
 	err := database.InitDB(config.GetDBPath())
 	if err != nil {
-		fmt.Println(err)
-		return
+		return err
 	}
 
 	settingService := service.SettingService{}
@@ -102,32 +102,35 @@ func updateSetting(port int, username string, password string, certFile string, 
 	if port > 0 {
 		err := settingService.SetPort(port)
 		if err != nil {
-			fmt.Println("set port failed:", err)
+			return fmt.Errorf("set port failed: %w", err)
 		} else {
-			fmt.Printf("set port %v success", port)
+			fmt.Printf("set port %v success\n", port)
 		}
 	}
 	if username != "" || password != "" {
 		userService := service.UserService{}
 		err := userService.UpdateFirstUser(username, password)
 		if err != nil {
-			fmt.Println("set username and password failed:", err)
+			return fmt.Errorf("set username and password failed: %w", err)
 		} else {
 			fmt.Println("set username and password success")
 		}
 	}
 	if certFile != "" || keyFile != "" {
 		if certFile == "" || keyFile == "" {
-			fmt.Println("cert and key must be set together")
-			return
+			return fmt.Errorf("cert and key must be set together")
+		}
+		if _, err := tls.LoadX509KeyPair(certFile, keyFile); err != nil {
+			return fmt.Errorf("invalid panel certificate: %w", err)
 		}
 		err := settingService.SetCertFiles(certFile, keyFile)
 		if err != nil {
-			fmt.Println("set panel certificate failed:", err)
+			return fmt.Errorf("set panel certificate failed: %w", err)
 		} else {
 			fmt.Println("set panel certificate success")
 		}
 	}
+	return nil
 }
 
 func main() {
@@ -202,7 +205,10 @@ func main() {
 		if reset {
 			resetSetting()
 		} else {
-			updateSetting(port, username, password, certFile, keyFile)
+			if err := updateSetting(port, username, password, certFile, keyFile); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
 		}
 	default:
 		fmt.Println("except 'run' or 'v2-ui' or 'setting' subcommands")

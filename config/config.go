@@ -46,7 +46,7 @@ func IsDebug() bool {
 }
 
 func GetDBPath() string {
-	if path := os.Getenv("MJ_UI_DB_PATH"); path != "" {
+	if path := os.Getenv("M_UI_DB_PATH"); path != "" {
 		return path
 	}
 	return fmt.Sprintf("/etc/%s/%s.db", GetName(), GetName())

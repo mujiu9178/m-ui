@@ -1,12 +1,12 @@
 [Unit]
-Description=mj-ui Service
+Description=m-ui Service
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=/usr/local/mj-ui/
-ExecStart=/usr/local/mj-ui/mj-ui
+WorkingDirectory=/usr/local/m-ui/
+ExecStart=/usr/local/m-ui/m-ui
 Restart=on-failure
 RestartSec=5
 

@@ -17,8 +17,8 @@ import (
 )
 
 const (
-	DefaultCertFile = "/etc/mj-ui/tls.crt"
-	DefaultKeyFile  = "/etc/mj-ui/tls.key"
+	DefaultCertFile = "/etc/m-ui/tls.crt"
+	DefaultKeyFile  = "/etc/m-ui/tls.key"
 )
 
 // Config deliberately retains the complete JSON document. This keeps new

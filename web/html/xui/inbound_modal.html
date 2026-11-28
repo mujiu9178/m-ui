@@ -105,7 +105,7 @@
                 ssMethod: settings.method || '', ssPassword: settings.password || '',
                 tlsEnabled: !!tls.enabled || ['trojan','hysteria','hysteria2','tuic','anytls'].includes(this.inbound.protocol),
                 tlsMode: tls.certificate || tls.key ? 'inline' : 'path',
-                certPath: tls.certificate_path || '/etc/mj-ui/tls.crt', keyPath: tls.key_path || '/etc/mj-ui/tls.key',
+                certPath: tls.certificate_path || '/etc/m-ui/tls.crt', keyPath: tls.key_path || '/etc/m-ui/tls.key',
                 cert: Array.isArray(tls.certificate) ? tls.certificate.join('\n') : (tls.certificate || ''),
                 key: Array.isArray(tls.key) ? tls.key.join('\n') : (tls.key || ''),
                 serverName: tls.server_name || '',
