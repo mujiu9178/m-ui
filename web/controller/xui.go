@@ -24,6 +24,9 @@ func (a *XUIController) initRouter(g *gin.RouterGroup) {
 	g.GET("/", a.index)
 	g.GET("/inbounds", a.inbounds)
 	g.GET("/setting", a.setting)
+	g.GET("/dns", a.dns)
+	g.POST("/dns/status", a.dnsStatus)
+	g.POST("/dns/update", a.dnsUpdate)
 
 	a.inboundController = NewInboundController(g)
 	a.settingController = NewSettingController(g)

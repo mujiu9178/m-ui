@@ -68,6 +68,16 @@
                     if (o.obfs) settings.obfs = o.obfs; else delete settings.obfs;
                 }
                 if (p === 'hysteria2') {
+                    const up = Number(o.hy2Up || 0), down = Number(o.hy2Down || 0);
+                    if (!Number.isSafeInteger(up) || !Number.isSafeInteger(down) || up < 0 || down < 0 || up > 2147483647 || down > 2147483647) throw new Error('Hysteria2 上下行速率必须是有效的非负整数');
+                    if ((up > 0) !== (down > 0)) throw new Error('Hysteria2 上下行速率请同时填写，或均留空');
+                    if (up > 0) {
+                        settings.up_mbps = up; settings.down_mbps = down;
+                        delete settings.ignore_client_bandwidth;
+                    } else {
+                        delete settings.up_mbps; delete settings.down_mbps;
+                        settings.ignore_client_bandwidth = true;
+                    }
                     if (o.obfsType && !o.obfsPassword) throw new Error('请填写混淆密码');
                     if (o.obfsType) settings.obfs = Object.assign({}, typeof settings.obfs === 'object' ? settings.obfs : {}, {type: o.obfsType, password: o.obfsPassword}); else delete settings.obfs;
                 }
@@ -110,6 +120,7 @@
                 key: Array.isArray(tls.key) ? tls.key.join('\n') : (tls.key || ''),
                 serverName: tls.server_name || '',
                 up: settings.up || '', down: settings.down || '', obfs: typeof settings.obfs === 'string' ? settings.obfs : '',
+                hy2Up: settings.up_mbps || null, hy2Down: settings.down_mbps || null,
                 obfsType: (settings.obfs && settings.obfs.type) || '', obfsPassword: (settings.obfs && settings.obfs.password) || '',
                 padding: (settings.padding_scheme || []).join('\n'),
             };
@@ -180,6 +191,7 @@
                 this.inModal.options.ssMulti = false;
                 this.inModal.options.ssMethod = settings.method || ''; this.inModal.options.ssPassword = settings.password || '';
                 this.inModal.options.up = settings.up || ''; this.inModal.options.down = settings.down || '';
+                this.inModal.options.hy2Up = settings.up_mbps || null; this.inModal.options.hy2Down = settings.down_mbps || null;
                 this.inModal.options.obfs = ''; this.inModal.options.obfsType = ''; this.inModal.options.obfsPassword = '';
                 this.inModal.options.padding = '';
             },

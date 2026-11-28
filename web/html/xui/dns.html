@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+{{template "head" .}}
+<body>
+<a-layout id="app" v-cloak>
+    {{template "commonSider" .}}
+    <a-layout id="content-layout"><a-layout-content style="margin: 24px 16px">
+        <a-card title="本机 DNS 设置" style="max-width: 850px">
+            <p>设置服务器的 systemd-resolved 全局 DNS。各网卡独立配置的 DNS 仍可能同时生效。</p>
+            <a-alert v-if="!status.available" type="warning" :message="status.reason || '正在读取系统 DNS…'" show-icon></a-alert>
+            <template v-if="status.available">
+                <p>当前实际 DNS：</p><pre style="white-space: pre-wrap">[[ status.current ]]</pre>
+                <p>DNS 服务器 IP，每行一个。未保存时显示 Google 和 Cloudflare 的建议地址。</p>
+                <a-textarea v-model="servers" :rows="5" style="max-width: 500px"></a-textarea>
+                <div style="margin-top: 16px">
+                    <a-button @click="useDefaults">使用 Google 和 Cloudflare</a-button>
+                    <a-button type="primary" :loading="saving" @click="save">保存并应用</a-button>
+                </div>
+            </template>
+        </a-card>
+    </a-layout-content></a-layout>
+</a-layout>
+{{template "js" .}}
+<script>
+const defaults = '8.8.8.8\n8.8.4.4\n1.1.1.1\n1.0.0.1';
+new Vue({delimiters:['[[',']]'],el:'#app',data:{siderDrawer,status:{available:false},servers:defaults,saving:false},methods:{
+    useDefaults(){this.servers=defaults;},
+    async load(){const msg=await HttpUtil.post('/xui/dns/status');if(msg.success){this.status=msg.obj;if(this.status.servers && this.status.servers.length)this.servers=this.status.servers.join('\n');}},
+    async save(){this.saving=true;try{const msg=await HttpUtil.post('/xui/dns/update',{servers:this.servers});if(msg.success)await this.load();}finally{this.saving=false;}}
+},mounted(){this.load();}});
+</script>
+</body>
+</html>

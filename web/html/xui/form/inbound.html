@@ -54,6 +54,12 @@
     </a-form-item>
 </a-form>
 
+<a-form v-if="inbound.protocol === 'hysteria2'" layout="inline" style="margin-top:16px">
+    <a-form-item label="up_mbps（Mbps）"><a-input-number v-model="options.hy2Up" :min="0" :precision="0" placeholder="不限制"></a-input-number></a-form-item>
+    <a-form-item label="down_mbps（Mbps）"><a-input-number v-model="options.hy2Down" :min="0" :precision="0" placeholder="不限制"></a-input-number></a-form-item>
+    <div style="margin:8px 0;color:#666">两项均填写正整数：要求客户端使用 Hysteria CC；两项留空或为 0：要求客户端使用 BBR。具体表现取决于客户端实现。</div>
+</a-form>
+
 <a-divider orientation="left">用户与认证</a-divider>
 <template v-if="['vmess','vless','trojan','hysteria','hysteria2','tuic','anytls','socks','http','mixed'].includes(inbound.protocol)">
     <a-alert v-if="['socks','http','mixed'].includes(inbound.protocol)" type="warning" show-icon message="没有用户时不启用认证；请仅在受信任的网络中使用。" style="margin-bottom:12px"></a-alert>
@@ -132,7 +138,7 @@
     </template>
     <template v-if="inbound.protocol === 'hysteria2'">
         <a-form-item label="obfs.type"><a-select v-model="options.obfsType"><a-select-option value="">关闭</a-select-option><a-select-option value="salamander">salamander</a-select-option><a-select-option value="gecko">gecko（需 sing-box 1.14+）</a-select-option></a-select></a-form-item>
-        <a-form-item v-if="options.obfsType" label="obfs.password"><a-input v-model="options.obfsPassword"></a-input></a-form-item>
+        <a-form-item v-if="options.obfsType" label="obfs.password"><a-input v-model="options.obfsPassword"><a-button slot="addonAfter" size="small" @click="regeneratePassword(options, 'obfsPassword')">生成密码</a-button></a-input></a-form-item>
     </template>
     <template v-if="inbound.protocol === 'anytls'">
         <a-form-item label="padding_scheme"><a-button @click="defaultPadding">使用默认填充</a-button><a-textarea v-model="options.padding" :rows="9" placeholder="每行一条；留空使用内核默认值"></a-textarea></a-form-item>

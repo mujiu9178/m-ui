@@ -20,6 +20,10 @@ bash <(curl -fsSL https://raw.githubusercontent.com/mujiu9178/m-ui/main/install.
 
 非交互运行必须显式设置 `M_UI_USERNAME` 和 `M_UI_PORT`；也可设置 `M_UI_PASSWORD` 和 `M_UI_REPOSITORY`。发布包从本项目 Release 下载，sing-box 内核从官方 Release 下载。
 
+Hysteria2 的上、下行速率需要同时填写，单位为 Mbps；均留空时面板设置 `ignore_client_bandwidth`，由服务器要求使用 BBR。设置速率后则要求使用 Hysteria CC，实际拥塞控制还取决于客户端支持。编辑并保存旧节点时也会按此规则更新配置。
+
+侧栏的「本机 DNS」可查看并修改 systemd-resolved 的全局 DNS，预置 Google 和 Cloudflare 地址供选择；必须点击保存才会生效。此功能仅支持运行中的 systemd-resolved 且 `/etc/resolv.conf` 指向其配置的系统。各网络接口单独设置的 DNS 可能同时生效；其他系统的 DNS 配置不会被覆盖。
+
 ## 构建
 
 ```bash
