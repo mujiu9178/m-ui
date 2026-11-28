@@ -1,0 +1,69 @@
+{{define "qrcodeModal"}}
+<a-modal id="qrcode-modal" v-model="qrModal.visible" title="分享节点" :closable="true" width="520px"
+         ok-text="复制分享链接" cancel-text='{{ i18n "close" }}' :ok-button-props="{attrs:{id:'qr-modal-ok-btn'}, props:{disabled: !qrModal.content}}">
+    <a-form layout="vertical">
+        <a-form-item label="客户端连接地址">
+            <a-input v-model.trim="qrModal.address" @change="() => qrModal.refresh()" placeholder="服务器公网 IP 或域名"></a-input>
+            <span>请确认此地址能从客户端访问；监听地址不一定是公网地址。</span>
+        </a-form-item>
+        <a-form-item label="用户" v-if="qrModal.users.length > 0">
+            <a-select v-model="qrModal.userIndex" @change="() => qrModal.refresh()">
+                <a-select-option v-for="(user, index) in qrModal.users" :key="index" :value="index">[[ user.name || user.username || ('用户 ' + (index + 1)) ]]</a-select-option>
+            </a-select>
+        </a-form-item>
+        <a-form-item v-if="qrModal.tlsEnabled">
+            <a-checkbox v-model="qrModal.insecure" @change="() => qrModal.refresh()">客户端跳过证书验证</a-checkbox>
+            <div>自签证书默认不被客户端信任；请在客户端配置信任，或明确选择跳过验证。跳过验证会降低连接安全性。</div>
+        </a-form-item>
+        <a-form-item v-if="qrModal.tlsEnabled && qrModal.supportsUTLS" label="客户端 uTLS 指纹">
+            <a-select v-model="qrModal.fingerprint" @change="() => qrModal.refresh()">
+                <a-select-option value="">关闭</a-select-option>
+                <a-select-option v-for="fingerprint in ['chrome','firefox','edge','safari','360','qq','ios','android','random','randomized']" :key="fingerprint" :value="fingerprint">[[ fingerprint ]]</a-select-option>
+            </a-select>
+            <div>这是分享给客户端的设置，不改变服务器 TLS。</div>
+        </a-form-item>
+        <a-alert v-if="qrModal.tlsEnabled && !qrModal.supportsUTLS" type="info" show-icon message="此协议的 NekoBox 分享格式不支持设置 uTLS。"></a-alert>
+    </a-form>
+    <a-alert v-if="qrModal.error" type="warning" show-icon :message="qrModal.error" style="margin-bottom:12px"></a-alert>
+    <div v-show="qrModal.content" style="text-align:center"><canvas id="qrCode" style="width:260px;height:260px;max-width:100%"></canvas></div>
+    <a-textarea v-if="qrModal.content" :value="qrModal.content" :rows="3" readonly></a-textarea>
+</a-modal>
+<script>
+    const qrModal = {
+        visible: false, inbound: null, address: '', users: [], userIndex: 0, insecure: false,
+        tlsEnabled: false, supportsUTLS: false, fingerprint: '', content: '', error: '', qrcode: null, clipboard: null,
+        show(inbound) {
+            this.inbound = inbound;
+            this.address = inbound.address.replace(/^\[|\]$/g, '');
+            this.userIndex = 0;
+            this.insecure = false;
+            this.supportsUTLS = ['vmess','vless','trojan','anytls'].includes(inbound.protocol);
+            this.fingerprint = this.supportsUTLS ? (inbound.shareFingerprint || '') : '';
+            this.users = NekoShare.users(inbound);
+            const settings = JSON.parse(inbound.settings || '{}');
+            this.tlsEnabled = !!(settings.tls && settings.tls.enabled) || ['trojan','hysteria','hysteria2','tuic','anytls'].includes(inbound.protocol);
+            if (!this.tlsEnabled) this.fingerprint = '';
+            this.visible = true;
+            qrModalApp.$nextTick(() => {
+                if (!this.clipboard) {
+                    this.clipboard = new ClipboardJS('#qr-modal-ok-btn', {text: () => this.content});
+                    this.clipboard.on('success', () => app.$message.success('{{ i18n "copied" }}'));
+                }
+                this.refresh();
+            });
+        },
+        refresh() {
+            try {
+                this.content = NekoShare.link(this.inbound, this.address, this.userIndex, this.insecure, this.fingerprint);
+                this.error = '';
+                if (!this.qrcode) this.qrcode = new QRious({element: document.querySelector('#qrCode'), size: 260, value: this.content});
+                else this.qrcode.value = this.content;
+            } catch (err) {
+                this.content = '';
+                this.error = err.message;
+            }
+        }
+    };
+    const qrModalApp = new Vue({delimiters:['[[', ']]'], el:'#qrcode-modal', data:{qrModal}});
+</script>
+{{end}}

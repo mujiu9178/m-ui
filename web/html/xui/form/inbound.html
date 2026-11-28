@@ -1,0 +1,150 @@
+{{define "form/inbound"}}
+<!-- base -->
+<a-form layout="inline">
+    <a-form-item label='{{ i18n "remark" }}'>
+        <a-input v-model.trim="dbInbound.remark"></a-input>
+    </a-form-item>
+    <a-form-item label='{{ i18n "enable" }}'>
+        <a-switch v-model="dbInbound.enable"></a-switch>
+    </a-form-item>
+    <a-form-item label='{{ i18n "protocol" }}'>
+        <a-select v-model="inbound.protocol" @change="protocolChange" style="width: 160px;">
+            <a-select-option v-for="p in Protocols" :key="p" :value="p">[[ p ]]</a-select-option>
+        </a-select>
+    </a-form-item>
+    <a-form-item>
+        <span slot="label">
+            监听 IP
+            <a-tooltip>
+                <template slot="title">
+                    默认留空即可
+                </template>
+                <a-icon type="question-circle" theme="filled"></a-icon>
+            </a-tooltip>
+        </span>
+        <a-input v-model.trim="inbound.listen"></a-input>
+    </a-form-item>
+    <a-form-item label="端口">
+        <a-input type="number" v-model.number="inbound.port"></a-input>
+    </a-form-item>
+    <a-form-item>
+        <span slot="label">
+            总流量(GB)
+            <a-tooltip>
+                <template slot="title">
+                    0 表示不限制
+                </template>
+                <a-icon type="question-circle" theme="filled"></a-icon>
+            </a-tooltip>
+        </span>
+        <a-input-number v-model="dbInbound.totalGB" :min="0"></a-input-number>
+    </a-form-item>
+    <a-form-item>
+        <span slot="label">
+            到期时间
+            <a-tooltip>
+                <template slot="title">
+                    留空则永不到期
+                </template>
+                <a-icon type="question-circle" theme="filled"></a-icon>
+            </a-tooltip>
+        </span>
+        <a-date-picker :show-time="{ format: 'HH:mm' }" format="YYYY-MM-DD HH:mm"
+                       v-model="dbInbound._expiryTime" style="width: 300px;"></a-date-picker>
+    </a-form-item>
+</a-form>
+
+<a-divider orientation="left">用户与认证</a-divider>
+<template v-if="['vmess','vless','trojan','hysteria','hysteria2','tuic','anytls','socks','http','mixed'].includes(inbound.protocol)">
+    <a-alert v-if="['socks','http','mixed'].includes(inbound.protocol)" type="warning" show-icon message="没有用户时不启用认证；请仅在受信任的网络中使用。" style="margin-bottom:12px"></a-alert>
+    <a-card v-for="(user, index) in options.users" :key="index" size="small" style="margin-bottom:12px">
+        <span slot="title">用户 [[ index + 1 ]]</span>
+        <a-button slot="extra" type="link" @click="removeUser(index)">删除</a-button>
+        <a-form layout="vertical">
+            <a-form-item v-if="!['socks','http','mixed'].includes(inbound.protocol)" label="用户名称（可选）"><a-input v-model.trim="user.name" placeholder="用于识别用户"><a-button slot="addonAfter" size="small" @click="generateName(user, 'name')">生成名称</a-button></a-input></a-form-item>
+            <a-form-item v-if="['socks','http','mixed'].includes(inbound.protocol)" label="用户名"><a-input v-model.trim="user.username"><a-button slot="addonAfter" size="small" @click="generateName(user, 'username')">生成名称</a-button></a-input></a-form-item>
+            <a-form-item v-if="['vmess','vless','tuic'].includes(inbound.protocol)" label="UUID">
+                <a-input v-model.trim="user.uuid"><a-button slot="addonAfter" size="small" @click="regenerateUUID(user)">重新生成</a-button></a-input>
+            </a-form-item>
+            <a-form-item v-if="inbound.protocol === 'vmess'" label="alterId"><a-input-number v-model="user.alterId" :min="0"></a-input-number></a-form-item>
+            <a-form-item v-if="inbound.protocol === 'vless'" label="flow"><a-select v-model="user.flow"><a-select-option value="">无</a-select-option><a-select-option value="xtls-rprx-vision">xtls-rprx-vision</a-select-option></a-select></a-form-item>
+            <a-form-item v-if="inbound.protocol === 'hysteria' && user.auth && !user.auth_str" label="认证信息 auth（Base64）"><a-input v-model="user.auth"><a-button slot="addonAfter" size="small" @click="regeneratePassword(user, 'auth_str')">生成密码</a-button></a-input><div>生成新密码后将改用 auth_str。</div></a-form-item>
+            <a-form-item v-else-if="!['vmess','vless'].includes(inbound.protocol)" :label="inbound.protocol === 'hysteria' ? '认证密码 (auth_str)' : '密码'">
+                <a-input v-if="inbound.protocol === 'hysteria'" v-model="user.auth_str"><a-button slot="addonAfter" size="small" @click="regeneratePassword(user, 'auth_str')">生成密码</a-button></a-input>
+                <a-input v-else v-model="user.password"><a-button slot="addonAfter" size="small" @click="regeneratePassword(user, 'password')">生成密码</a-button></a-input>
+            </a-form-item>
+        </a-form>
+    </a-card>
+    <a-button type="dashed" icon="plus" @click="addUser">添加用户</a-button>
+    <p v-if="options.users.length > 1" style="margin-top:8px;color:#777">创建成功后展示第一位用户的导入二维码。</p>
+</template>
+<template v-else-if="inbound.protocol === 'shadowsocks'">
+    <a-alert v-if="options.ssMulti" type="info" show-icon message="检测到 Shadowsocks 多用户配置：为避免覆盖数据，请继续在高级 JSON 中编辑。" style="margin-bottom:12px"></a-alert>
+    <a-form v-else layout="vertical">
+        <a-form-item label="加密方式"><a-select v-model="options.ssMethod"><a-select-option value="aes-128-gcm">aes-128-gcm</a-select-option><a-select-option value="aes-256-gcm">aes-256-gcm</a-select-option><a-select-option value="chacha20-ietf-poly1305">chacha20-ietf-poly1305</a-select-option><a-select-option v-if="options.ssMethod && !['aes-128-gcm','aes-256-gcm','chacha20-ietf-poly1305'].includes(options.ssMethod)" :value="options.ssMethod">[[ options.ssMethod ]]</a-select-option></a-select></a-form-item>
+        <a-form-item label="密码"><a-input v-model="options.ssPassword"><a-button slot="addonAfter" size="small" @click="regeneratePassword(options, 'ssPassword')">生成密码</a-button></a-input></a-form-item>
+    </a-form>
+</template>
+<a-alert v-else type="info" show-icon message="此入站没有通用用户表单，请在高级 JSON 中配置协议参数。"></a-alert>
+
+<a-form layout="vertical" style="margin-top: 16px">
+    <template v-if="['vmess','vless','trojan','hysteria','hysteria2','tuic','anytls'].includes(inbound.protocol)">
+        <a-form-item label="TLS"><a-switch v-model="options.tlsEnabled" :disabled="['trojan','hysteria','hysteria2','tuic','anytls'].includes(inbound.protocol)"></a-switch></a-form-item>
+        <template v-if="options.tlsEnabled">
+            <a-form-item v-if="['vmess','vless','trojan','anytls'].includes(inbound.protocol)" label="分享给客户端的 uTLS 指纹">
+                <a-select v-model="dbInbound.shareFingerprint" style="width:200px">
+                    <a-select-option value="">关闭</a-select-option>
+                    <a-select-option v-for="fingerprint in ['chrome','firefox','edge','safari','360','qq','ios','android','random','randomized']" :key="fingerprint" :value="fingerprint">[[ fingerprint ]]</a-select-option>
+                </a-select>
+                <div>此设置只写入客户端分享链接，不修改服务器 TLS。</div>
+            </a-form-item>
+            <a-alert v-else type="info" show-icon message="该协议的 NekoBox 分享格式不支持设置 uTLS 指纹。"></a-alert>
+            <a-form-item label="TLS server_name（可选）"><a-input v-model="options.serverName"></a-input></a-form-item>
+            <a-form-item label="证书方式"><a-radio-group v-model="options.tlsMode"><a-radio value="path">文件路径</a-radio><a-radio value="inline">粘贴 PEM</a-radio></a-radio-group></a-form-item>
+            <a-alert style="margin-bottom:12px" :type="inModal.certInfo.error ? 'warning' : 'info'" show-icon>
+                <template slot="message">当前证书名称（SAN）</template>
+                <template slot="description">
+                    <div v-if="inModal.certInfo.loading">正在读取证书…</div>
+                    <div v-else-if="inModal.certInfo.error">[[ inModal.certInfo.error ]]</div>
+                    <template v-else-if="inModal.certInfo.names">
+                        <div>DNS：[[ inModal.certInfo.names.dnsNames.join('、') || '无' ]]</div>
+                        <div>IP：[[ inModal.certInfo.names.ipAddresses.join('、') || '无' ]]</div>
+                        <div>证书 CN：[[ inModal.certInfo.names.commonName || '无' ]]</div>
+                    </template>
+                    <div v-else>请提供证书路径或粘贴证书 PEM。</div>
+                    <div>设置的 server_name：[[ options.serverName || '未设置' ]]。证书名称是证书 SAN；客户端实际发送的 SNI 由客户端配置决定，IP 地址通常不作为 SNI 发送。</div>
+                </template>
+            </a-alert>
+            <template v-if="options.tlsMode === 'path'">
+                <a-form-item label="证书路径"><a-input v-model="options.certPath"></a-input></a-form-item>
+                <a-form-item label="私钥路径"><a-input v-model="options.keyPath"></a-input></a-form-item>
+            </template>
+            <template v-else>
+                <a-form-item label="证书 PEM"><a-textarea v-model="options.cert" :rows="4"></a-textarea></a-form-item>
+                <a-form-item label="私钥 PEM"><a-textarea v-model="options.key" :rows="4"></a-textarea></a-form-item>
+            </template>
+        </template>
+    </template>
+    <template v-if="inbound.protocol === 'hysteria'">
+        <a-form-item label="上行 up"><a-input v-model="options.up" placeholder="100 Mbps"></a-input></a-form-item>
+        <a-form-item label="下行 down"><a-input v-model="options.down" placeholder="100 Mbps"></a-input></a-form-item>
+        <a-form-item label="obfs 密码"><a-input v-model="options.obfs"></a-input></a-form-item>
+    </template>
+    <template v-if="inbound.protocol === 'hysteria2'">
+        <a-form-item label="obfs.type"><a-select v-model="options.obfsType"><a-select-option value="">关闭</a-select-option><a-select-option value="salamander">salamander</a-select-option><a-select-option value="gecko">gecko（需 sing-box 1.14+）</a-select-option></a-select></a-form-item>
+        <a-form-item v-if="options.obfsType" label="obfs.password"><a-input v-model="options.obfsPassword"></a-input></a-form-item>
+    </template>
+    <template v-if="inbound.protocol === 'anytls'">
+        <a-form-item label="padding_scheme"><a-button @click="defaultPadding">使用默认填充</a-button><a-textarea v-model="options.padding" :rows="9" placeholder="每行一条；留空使用内核默认值"></a-textarea></a-form-item>
+    </template>
+</a-form>
+<a-form layout="vertical" style="margin-top: 16px">
+    <a-form-item label="协议高级 JSON 配置">
+        <a-alert type="info" show-icon
+            message="填写其他协议字段；保存时，上方用户、TLS、混淆和填充表单会覆盖此处对应字段。"
+            style="margin-bottom: 10px"></a-alert>
+        <a-textarea v-model="inbound.settingsText" :auto-size="{ minRows: 10, maxRows: 22 }"
+                    placeholder='例如：{ "users": [{ "password": "change-me" }] }'></a-textarea>
+    </a-form-item>
+</a-form>
+{{end}}

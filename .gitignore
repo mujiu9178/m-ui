@@ -1,0 +1,9 @@
+.idea
+tmp
+bin/
+dist/
+x-ui-*.tar.gz
+/x-ui
+/mj-ui
+/release.sh
+.sync*

@@ -1,0 +1,224 @@
+{{define "inboundModal"}}
+<a-modal id="inbound-modal" v-model="inModal.visible" :title="inModal.title" @ok="inModal.ok"
+         :confirm-loading="inModal.confirmLoading" :closable="true" :mask-closable="false"
+         :ok-text="inModal.okText" cancel-text='{{ i18n "close" }}'>
+    {{template "form/inbound"}}
+</a-modal>
+<script>
+
+    const inModal = {
+        title: '',
+        visible: false,
+        confirmLoading: false,
+        okText: '确定',
+        confirm: null,
+        options: {},
+        certInfo: {loading:false, names:null, error:''},
+        certTimer: null,
+        certRequest: 0,
+        inbound: new SingBoxInbound(),
+        dbInbound: new DBInbound(),
+        ok() {
+            try {
+                const settings = JSON.parse(inModal.inbound.settingsText || '{}');
+                const p = inModal.inbound.protocol, o = inModal.options;
+                if (['vmess','vless','trojan','hysteria','hysteria2','tuic','anytls','socks','http','mixed'].includes(p)) {
+                    if (!['socks','http','mixed'].includes(p) && !o.users.length) throw new Error('请至少添加一个用户');
+                    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+                    settings.users = o.users.map((user, index) => {
+                        const item = Object.assign({}, user);
+                        if (['vmess','vless','tuic'].includes(p) && !uuidPattern.test(item.uuid || '')) throw new Error(`用户 ${index + 1} 的 UUID 无效`);
+                        if (p === 'hysteria' && !item.auth_str && !item.auth) throw new Error(`请填写用户 ${index + 1} 的认证信息`);
+                        if (!['vmess','vless','hysteria'].includes(p) && !item.password) throw new Error(`请填写用户 ${index + 1} 的密码`);
+                        if (['socks','http','mixed'].includes(p) && !item.username) throw new Error(`请填写用户 ${index + 1} 的用户名`);
+                        if (!item.name) delete item.name;
+                        if (p === 'vless' && !item.flow) delete item.flow;
+                        if (p === 'vmess' && !item.alterId) delete item.alterId;
+                        return item;
+                    });
+                    const credentials = new Set();
+                    for (const user of settings.users) {
+                        const credential = ['vmess','vless'].includes(p) ? user.uuid.toLowerCase() : p === 'hysteria' ? (user.auth_str || user.auth) : user.password;
+                        if (credentials.has(credential)) throw new Error('同一入站的用户凭据不能重复');
+                        credentials.add(credential);
+                    }
+                }
+                if (p === 'shadowsocks' && !o.ssMulti) {
+                    if (!o.ssMethod || !o.ssPassword) throw new Error('请填写 Shadowsocks 加密方式与密码');
+                    settings.method = o.ssMethod; settings.password = o.ssPassword;
+                }
+                if (['vmess','vless','trojan','hysteria','hysteria2','tuic','anytls'].includes(p)) {
+                    if (o.tlsEnabled) {
+                        const tls = Object.assign({}, settings.tls || {}, {enabled: true});
+                        delete tls.certificate; delete tls.key; delete tls.certificate_path; delete tls.key_path;
+                        if (o.tlsMode === 'path') {
+                            if (!o.certPath || !o.keyPath) throw new Error('请填写证书及私钥路径');
+                            tls.certificate_path = o.certPath; tls.key_path = o.keyPath;
+                        } else {
+                            if (!o.cert.trim() || !o.key.trim()) throw new Error('请粘贴证书及私钥 PEM');
+                            tls.certificate = o.cert.trim().split(/\r?\n/); tls.key = o.key.trim().split(/\r?\n/);
+                        }
+                        if (o.serverName) tls.server_name = o.serverName; else delete tls.server_name;
+                        settings.tls = tls;
+                    } else delete settings.tls;
+                }
+                if (p === 'hysteria') {
+                    if (!o.up || !o.down) throw new Error('请填写 Hysteria 上行和下行速率');
+                    settings.up = o.up; settings.down = o.down;
+                    if (o.obfs) settings.obfs = o.obfs; else delete settings.obfs;
+                }
+                if (p === 'hysteria2') {
+                    if (o.obfsType && !o.obfsPassword) throw new Error('请填写混淆密码');
+                    if (o.obfsType) settings.obfs = Object.assign({}, typeof settings.obfs === 'object' ? settings.obfs : {}, {type: o.obfsType, password: o.obfsPassword}); else delete settings.obfs;
+                }
+                if (p === 'anytls') {
+                    if (o.padding.trim()) settings.padding_scheme = o.padding.trim().split(/\r?\n/); else delete settings.padding_scheme;
+                }
+                inModal.inbound.settingsText = JSON.stringify(settings, null, 2);
+            } catch (e) { Vue.prototype.$message.error('入站配置错误：' + e.message); return; }
+            ObjectUtil.execute(inModal.confirm, inModal.inbound, inModal.dbInbound);
+        },
+        show({ title='', okText='确定', inbound=null, dbInbound=null, confirm=(inbound, dbInbound)=>{} }) {
+            this.title = title;
+            this.okText = okText;
+            if (inbound) {
+                this.inbound = SingBoxInbound.fromJson(inbound.toJson());
+            } else {
+                this.inbound = new SingBoxInbound();
+            }
+            if (dbInbound) {
+                this.dbInbound = new DBInbound(dbInbound);
+            } else {
+                this.dbInbound = new DBInbound();
+            }
+            let settings = JSON.parse(this.inbound.settingsText || '{}');
+            let tls = settings.tls || {};
+            this.options = {
+                users: Array.isArray(settings.users) ? settings.users.map(user => {
+                    const item = Object.assign({}, user);
+                    if (this.inbound.protocol === 'vless' && !item.flow) item.flow = '';
+                    if (this.inbound.protocol === 'vmess' && item.alterId == null) item.alterId = 0;
+                    if (this.inbound.protocol === 'hysteria' && !item.auth && !item.auth_str) item.auth_str = '';
+                    return item;
+                }) : [],
+                ssMulti: this.inbound.protocol === 'shadowsocks' && (Array.isArray(settings.users) || Array.isArray(settings.destinations)),
+                ssMethod: settings.method || '', ssPassword: settings.password || '',
+                tlsEnabled: !!tls.enabled || ['trojan','hysteria','hysteria2','tuic','anytls'].includes(this.inbound.protocol),
+                tlsMode: tls.certificate || tls.key ? 'inline' : 'path',
+                certPath: tls.certificate_path || '/etc/mj-ui/tls.crt', keyPath: tls.key_path || '/etc/mj-ui/tls.key',
+                cert: Array.isArray(tls.certificate) ? tls.certificate.join('\n') : (tls.certificate || ''),
+                key: Array.isArray(tls.key) ? tls.key.join('\n') : (tls.key || ''),
+                serverName: tls.server_name || '',
+                up: settings.up || '', down: settings.down || '', obfs: typeof settings.obfs === 'string' ? settings.obfs : '',
+                obfsType: (settings.obfs && settings.obfs.type) || '', obfsPassword: (settings.obfs && settings.obfs.password) || '',
+                padding: (settings.padding_scheme || []).join('\n'),
+            };
+            this.confirm = confirm;
+            this.visible = true;
+        },
+        close() {
+            inModal.visible = false;
+            inModal.certRequest++;
+            clearTimeout(inModal.certTimer);
+            inModal.loading(false);
+        },
+        loading(loading) {
+            inModal.confirmLoading = loading;
+        },
+        scheduleCertificate() {
+            clearTimeout(this.certTimer);
+            const request = ++this.certRequest;
+            this.certInfo = {loading:false, names:null, error:''};
+            if (!this.visible || !this.options.tlsEnabled) return;
+            const value = this.options.tlsMode === 'inline' ? this.options.cert : this.options.certPath;
+            if (!value || !value.trim()) return;
+            this.certInfo.loading = true;
+            this.certTimer = setTimeout(async () => {
+                try {
+                    const payload = this.options.tlsMode === 'inline' ? {content:value} : {path:value};
+                    const response = await axios.post('/xui/inbound/certificate-names', payload);
+                    if (request !== this.certRequest) return;
+                    const result = response.data;
+                    this.certInfo = result && result.success
+                        ? {loading:false, names:result.obj, error:''}
+                        : {loading:false, names:null, error:(result && result.msg) || '无法读取证书'};
+                } catch (_) {
+                    if (request === this.certRequest) this.certInfo = {loading:false, names:null, error:'无法读取证书，请检查路径、权限或 PEM 内容。'};
+                }
+            }, 400);
+        },
+    };
+
+    const protocols = {
+        DIRECT: Protocols.DIRECT, MIXED: Protocols.MIXED, SOCKS: Protocols.SOCKS, HTTP: Protocols.HTTP,
+        SHADOWSOCKS: Protocols.SHADOWSOCKS, VMESS: Protocols.VMESS, VLESS: Protocols.VLESS,
+        TROJAN: Protocols.TROJAN, HYSTERIA: Protocols.HYSTERIA, HYSTERIA2: Protocols.HYSTERIA2,
+        SHADOWTLS: Protocols.SHADOWTLS, TUIC: Protocols.TUIC, ANYTLS: Protocols.ANYTLS,
+    };
+
+    new Vue({
+        delimiters: ['[[', ']]'],
+        el: '#inbound-modal',
+        data: {
+            inModal: inModal,
+            Protocols: protocols,
+            SSMethods: SSMethods,
+            get inbound() {
+                return inModal.inbound;
+            },
+            get dbInbound() {
+                return inModal.dbInbound;
+            },
+            get options() { return inModal.options; }
+        },
+        methods: {
+            protocolChange(protocol) {
+                this.inModal.inbound.settingsText = SingBoxInbound.defaultSettings(protocol);
+                this.inModal.options.tlsEnabled = ['trojan','hysteria','hysteria2','tuic','anytls'].includes(protocol);
+                const settings = JSON.parse(this.inModal.inbound.settingsText);
+                this.inModal.options.users = (settings.users || []).map(user => Object.assign(protocol === 'vless' ? {flow:''} : protocol === 'vmess' ? {alterId:0} : {}, user));
+                this.inModal.options.ssMulti = false;
+                this.inModal.options.ssMethod = settings.method || ''; this.inModal.options.ssPassword = settings.password || '';
+                this.inModal.options.up = settings.up || ''; this.inModal.options.down = settings.down || '';
+                this.inModal.options.obfs = ''; this.inModal.options.obfsType = ''; this.inModal.options.obfsPassword = '';
+                this.inModal.options.padding = '';
+            },
+            addUser() {
+                const p = this.inbound.protocol;
+                const defaults = JSON.parse(SingBoxInbound.defaultSettings(p));
+                const user = (defaults.users || [])[0] || {username:'', password:''};
+                if (p === 'vmess') user.alterId = 0;
+                if (p === 'vless') user.flow = '';
+                this.options.users.push(user);
+            },
+            removeUser(index) { this.options.users.splice(index, 1); },
+            generateName(user, field) { this.$set(user, field, SingBoxInbound.randomName()); },
+            regenerateUUID(user) {
+                const sample = JSON.parse(SingBoxInbound.defaultSettings('vmess'));
+                this.$set(user, 'uuid', sample.users[0].uuid);
+            },
+            regeneratePassword(user, field) {
+                if (field === 'auth_str') this.$delete(user, 'auth');
+                if (field === 'ssPassword' && this.options.ssMethod.startsWith('2022-blake3-')) {
+                    const size = this.options.ssMethod.includes('aes-128') ? 16 : 32;
+                    const bytes = crypto.getRandomValues(new Uint8Array(size));
+                    this.$set(user, field, btoa(String.fromCharCode(...bytes)));
+                    return;
+                }
+                this.$set(user, field, SingBoxInbound.randomUUID());
+            },
+            defaultPadding() {
+                this.options.padding = ['stop=8','0=30-30','1=100-400','2=400-500,c,500-1000,c,500-1000,c,500-1000,c,500-1000','3=9-9,500-1000','4=500-1000','5=500-1000','6=500-1000','7=500-1000'].join('\n');
+            }
+        },
+        watch: {
+            'inModal.visible'() { inModal.scheduleCertificate(); },
+            'inModal.options.tlsEnabled'() { inModal.scheduleCertificate(); },
+            'inModal.options.tlsMode'() { inModal.scheduleCertificate(); },
+            'inModal.options.certPath'() { inModal.scheduleCertificate(); },
+            'inModal.options.cert'() { inModal.scheduleCertificate(); },
+        }
+    });
+
+</script>
+{{end}}
