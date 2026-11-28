@@ -3,7 +3,9 @@ package model
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"strings"
+	"time"
 	"x-ui/singbox"
 )
 
@@ -66,8 +68,12 @@ func (i *Inbound) GenSingBoxInboundConfig() (map[string]interface{}, error) {
 	}
 	config["type"] = string(i.Protocol)
 	config["tag"] = i.Tag
-	if i.Listen != "" {
-		config["listen"] = i.Listen
+	listen := strings.TrimSpace(i.Listen)
+	if listen == "" {
+		listen = defaultInboundListen(i.Protocol, config, publicOutboundIPv4())
+	}
+	if listen != "" {
+		config["listen"] = listen
 	}
 	config["listen_port"] = i.Port
 
@@ -83,6 +89,56 @@ func (i *Inbound) GenSingBoxInboundConfig() (map[string]interface{}, error) {
 		}
 	}
 	return config, nil
+}
+
+// publicOutboundIPv4 selects an address actually assigned to the server's
+// default outbound interface. A public NAT address is not locally bindable.
+// Dialing UDP selects a local route without sending a packet.
+func publicOutboundIPv4() net.IP {
+	conn, err := net.DialTimeout("udp4", "1.1.1.1:53", time.Second)
+	if err != nil {
+		return nil
+	}
+	defer conn.Close()
+	addr, ok := conn.LocalAddr().(*net.UDPAddr)
+	if !ok {
+		return nil
+	}
+	ip := addr.IP.To4()
+	if ip == nil || !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || (ip[0] == 100 && ip[1] >= 64 && ip[1] <= 127) {
+		return nil
+	}
+	return ip
+}
+
+func defaultInboundListen(protocol Protocol, config map[string]interface{}, publicIP net.IP) string {
+	// Never implicitly expose an unauthenticated local proxy or a direct/
+	// ShadowTLS forwarder. An explicit listen address remains authoritative.
+	switch protocol {
+	case "socks", Http, Mixed:
+		users, ok := config["users"].([]interface{})
+		if !ok || len(users) == 0 {
+			return "127.0.0.1"
+		}
+		for _, rawUser := range users {
+			user, ok := rawUser.(map[string]interface{})
+			if !ok {
+				return "127.0.0.1"
+			}
+			username, userOK := user["username"].(string)
+			password, passOK := user["password"].(string)
+			if !userOK || !passOK || username == "" || password == "" {
+				return "127.0.0.1"
+			}
+		}
+	case VMess, VLESS, Trojan, Shadowsocks, Hysteria, Hysteria2, TUIC, AnyTLS:
+	default:
+		return "127.0.0.1"
+	}
+	if publicIP != nil {
+		return publicIP.String()
+	}
+	return "0.0.0.0"
 }
 
 func requiresTLS(protocol Protocol) bool {

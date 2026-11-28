@@ -17,7 +17,7 @@
             监听 IP
             <a-tooltip>
                 <template slot="title">
-                    默认留空即可
+                    留空时优先监听本机公网 IPv4；若公网 IP 不在本机网卡上则监听 0.0.0.0。无认证的 SOCKS、HTTP、Mixed 及其他转发类入站留空时仅监听本机；如需其他地址请手动填写。
                 </template>
                 <a-icon type="question-circle" theme="filled"></a-icon>
             </a-tooltip>

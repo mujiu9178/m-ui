@@ -14,6 +14,8 @@ bash <(curl -fsSL https://raw.githubusercontent.com/mujiu9178/m-ui/main/install.
 
 面板证书和数据库位于 `/etc/m-ui`，程序位于 `/usr/local/m-ui`，运行 `m-ui status` 查看服务状态。自签名证书不会被浏览器或客户端自动信任。
 
+节点监听 IP 留空时，带认证的代理协议默认使用本机可绑定的公网 IPv4；如果服务器通过 NAT 接入且公网 IP 不在网卡上，则监听 `0.0.0.0`。升级后，原先留空的此类节点可能从仅本机访问变为公网可访问，请检查账户密码和防火墙。没有有效用户名、密码的 SOCKS、HTTP、Mixed 以及转发类入站留空时仍仅监听 `127.0.0.1`；手动填写的监听 IP 不受影响。
+
 同名 m-ui 升级会保留已有面板数据库和设置。为保护旧数据，检测到旧版 `mj-ui` 安装时脚本会停止，不会自动覆盖或迁移旧服务。旧版数据请先备份，再单独处理迁移。
 
 非交互运行必须显式设置 `M_UI_USERNAME` 和 `M_UI_PORT`；也可设置 `M_UI_PASSWORD` 和 `M_UI_REPOSITORY`。发布包从本项目 Release 下载，sing-box 内核从官方 Release 下载。
