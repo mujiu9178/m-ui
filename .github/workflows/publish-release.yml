@@ -1,0 +1,61 @@
+name: Build and publish release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing draft release tag
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: true
+      - name: Verify draft and source version
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$RELEASE_TAG" == "v$(tr -d '\n\r' < config/version)" ]]
+          [[ "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" == true ]]
+          gh release edit "$RELEASE_TAG" --target "$GITHUB_SHA"
+      - name: Test and build packages
+        run: |
+          set -euo pipefail
+          CGO_ENABLED=0 go test ./...
+          python3 tests/installer_wizard_test.py
+          node web/tests/inbound-users.test.js
+          node web/tests/neko-share.test.js
+          mkdir -p artifacts/amd64/m-ui/bin artifacts/arm64/m-ui/bin
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -ldflags='-s -w' -o "artifacts/$arch/m-ui/m-ui" .
+            cp m-ui.service m-ui.sh install.sh "artifacts/$arch/m-ui/"
+            tar -C "artifacts/$arch" -czf "artifacts/m-ui-linux-$arch.tar.gz" m-ui
+          done
+          (cd artifacts && sha256sum m-ui-linux-amd64.tar.gz m-ui-linux-arm64.tar.gz > SHA256SUMS)
+      - name: Upload verified assets and publish
+        run: |
+          set -euo pipefail
+          gh release upload "$RELEASE_TAG" artifacts/m-ui-linux-amd64.tar.gz artifacts/m-ui-linux-arm64.tar.gz artifacts/SHA256SUMS --clobber
+          gh release view "$RELEASE_TAG" --json assets > artifacts/uploaded.json
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import hashlib
+          assets = {item['name']: item for item in json.loads(pathlib.Path('artifacts/uploaded.json').read_text())['assets']}
+          for name in ['m-ui-linux-amd64.tar.gz', 'm-ui-linux-arm64.tar.gz', 'SHA256SUMS']:
+              digest = 'sha256:' + hashlib.sha256((pathlib.Path('artifacts') / name).read_bytes()).hexdigest()
+              assert name in assets and assets[name]['state'] == 'uploaded' and assets[name]['digest'] == digest, name
+          PY
+          gh release edit "$RELEASE_TAG" --draft=false --latest
