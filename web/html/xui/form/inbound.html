@@ -54,9 +54,14 @@
     </a-form-item>
 </a-form>
 
+<a-form v-if="inbound.protocol === 'hysteria'" layout="inline" style="margin-top:16px">
+    <a-form-item label="上行带宽（Mbps）"><a-input v-model="options.up" placeholder="例如：100 Mbps"></a-input></a-form-item>
+    <a-form-item label="下行带宽（Mbps）"><a-input v-model="options.down" placeholder="例如：100 Mbps"></a-input></a-form-item>
+</a-form>
+
 <a-form v-if="inbound.protocol === 'hysteria2'" layout="inline" style="margin-top:16px">
-    <a-form-item label="up_mbps（Mbps）"><a-input-number v-model="options.hy2Up" :min="0" :precision="0" placeholder="不限制"></a-input-number></a-form-item>
-    <a-form-item label="down_mbps（Mbps）"><a-input-number v-model="options.hy2Down" :min="0" :precision="0" placeholder="不限制"></a-input-number></a-form-item>
+    <a-form-item label="上行带宽（Mbps）"><a-input-number v-model="options.hy2Up" :min="0" :precision="0" placeholder="不限制"></a-input-number></a-form-item>
+    <a-form-item label="下行带宽（Mbps）"><a-input-number v-model="options.hy2Down" :min="0" :precision="0" placeholder="不限制"></a-input-number></a-form-item>
     <div style="margin:8px 0;color:#666">两项均填写正整数：要求客户端使用 Hysteria CC；两项留空或为 0：要求客户端使用 BBR。具体表现取决于客户端实现。</div>
 </a-form>
 
@@ -132,8 +137,6 @@
         </template>
     </template>
     <template v-if="inbound.protocol === 'hysteria'">
-        <a-form-item label="上行 up"><a-input v-model="options.up" placeholder="100 Mbps"></a-input></a-form-item>
-        <a-form-item label="下行 down"><a-input v-model="options.down" placeholder="100 Mbps"></a-input></a-form-item>
         <a-form-item label="obfs 密码"><a-input v-model="options.obfs"></a-input></a-form-item>
     </template>
     <template v-if="inbound.protocol === 'hysteria2'">
